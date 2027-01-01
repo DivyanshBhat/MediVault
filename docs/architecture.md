@@ -1,186 +1,114 @@
 # MediVault — System Architecture
 
+**Status:** V1 architecture baseline  
+**Last reviewed:** 2027-01-01
+
 ## 1. Overview
 
-MediVault is a family medical-record management platform for organizing patient profiles and medical documents in one place. It uses a **client-server architecture** with a React frontend, a Python/FastAPI backend, PostgreSQL for structured data, and private object storage for uploaded documents.
+MediVault V1 is a mobile-first Android and iOS application. It uses a client-server architecture and a **modular monolith** backend. The backend is the authority for business rules and authorization.
 
-The backend will begin as a **modular monolith**: one deployable FastAPI application divided into modules with clear responsibilities. Redis, Celery, and additional infrastructure will be introduced only when the product needs them.
+## 2. Final V1 technology baseline
 
-### Architectural goals
-
-- Protect sensitive personal and medical information.
-- Enforce family-level data isolation on every protected operation.
-- Keep frontend, backend, database, and file storage responsibilities separate.
-- Preserve relational integrity and maintainable code.
-- Build incrementally without prematurely introducing distributed services.
-
-## 2. Technology stack
-
-### 2.1 Frontend
-
-**React + TypeScript + Vite**
-
-| Technology | Responsibility |
-|---|---|
-| React | Component-based user interface |
-| TypeScript | Static type checking |
-| Vite | Development server and build tooling |
-| Tailwind CSS | Styling and responsive layouts |
-| shadcn/ui | Reusable interface components |
-| React Router | Client-side routing |
-| TanStack Query | Server-state management and API caching |
-| React Hook Form | Form management |
-| Zod | Frontend form and data validation |
-
-The frontend handles pages, navigation, forms, user interactions, and API communication. Frontend validation improves usability, but it is not a security boundary. The backend must repeat all security-relevant validation and authorization checks.
-
-### 2.2 Backend
-
-**Python + FastAPI**
-
-| Technology | Responsibility |
-|---|---|
-| Python | Backend programming language |
-| FastAPI | REST API framework |
-| Pydantic | Request and response validation |
-| SQLAlchemy 2 | Database ORM |
-| Alembic | Database schema migrations |
-| PyJWT | JWT encoding and verification |
-| pwdlib with Argon2 | Password hashing |
-| Pytest | Backend testing |
-
-The backend is responsible for authentication, authorization, business rules, request validation, database operations, file-upload authorization, subscription enforcement, and audit logging.
-
-The application will remain one deployable service initially, with modules such as authentication, users, families, patients, medical records, storage, subscriptions, and audit.
-
-### 2.3 Database
-
-**PostgreSQL**
-
-PostgreSQL stores structured application data, including users, families, memberships, invitations, patient profiles, medical-record metadata, subscriptions, and audit logs.
-
-- SQLAlchemy 2 manages database interactions.
-- Alembic manages schema changes through versioned migrations.
-- UUIDs are used as identifiers from the initial implementation.
-- Foreign keys, unique constraints, check constraints, and indexes enforce data integrity.
-
-The full schema is documented in [database-design.md](database-design.md).
-
-### 2.4 File storage
-
-**Private Amazon S3 bucket**
-
-Medical documents are stored in S3 rather than as binary data in PostgreSQL. The database stores metadata and the S3 object key.
-
-The bucket must remain private. The backend authorizes each upload or download and issues short-lived pre-signed URLs. A pre-signed URL is a temporary bearer credential, so it must not be logged or exposed unnecessarily.
-
-### 2.5 Authentication and security
-
-The planned authentication design includes:
-
-- Argon2 password hashing.
-- Short-lived JWT access tokens.
-- Refresh-token rotation.
-- Refresh tokens stored securely and hashed at rest; session/refresh-token persistence must be included before refresh-token authentication is implemented.
-- HttpOnly, Secure, appropriately SameSite-configured cookies for browser refresh-token handling.
-- Backend-enforced family membership and role checks.
-- Rate limiting and audit logging for sensitive operations.
-
-JWTs and UUIDs do not grant authorization by themselves. The backend must check the user's current permissions for the requested resource.
-
-### 2.6 Infrastructure
-
-| Technology | Responsibility | Introduction |
+| Layer | Selected technology | Responsibility |
 |---|---|---|
-| Git + GitHub | Version control and repository hosting | Initial |
-| Docker | Repeatable local and deployment environments | Initial foundation |
-| AWS | Cloud infrastructure and S3 storage | File-storage/deployment phase |
-| Redis | Caching or task-broker support | Later, if needed |
-| Celery | Background jobs | Later, if needed |
-| GitHub Actions | CI automation | After tests are established |
+| Mobile app | React Native + TypeScript | Android/iOS interface |
+| Mobile tooling | Expo + Expo Router | Development, navigation, builds |
+| Server-state handling | TanStack Query when needed | API data fetching/cache lifecycle |
+| Local UI state | React state/context initially | Local interface state |
+| Backend language | Python | Server-side logic |
+| Backend framework | FastAPI | REST API |
+| Validation | Pydantic | Request/response validation |
+| ORM | SQLAlchemy 2 | PostgreSQL interaction |
+| Migrations | Alembic | Versioned schema changes |
+| Database | Supabase-managed PostgreSQL | Structured application data |
+| Authentication | Supabase Auth | Identity, credentials, managed sessions |
+| File storage | Supabase Storage, private bucket | Medical documents |
+| Version control | Git + GitHub | Source history |
+| CI | GitHub Actions, after tests exist | Automated checks |
 
-Redis and Celery are not prerequisites for the first working backend.
+### Deliberate exclusions initially
+
+No Vite/web React frontend for V1, custom password/authentication system, AWS S3, Redis, Celery, Kubernetes, GraphQL, microservices, or Redux unless a demonstrated requirement justifies a change.
 
 ## 3. High-level architecture
 
-```text
-                    USER
-                      |
-                      v
-             React + TypeScript
-                      |
-                 HTTPS / REST
-                      |
-                      v
-              Python + FastAPI
-                /     |      \
-               v      v       v
-          PostgreSQL  AWS S3  Redis
-          structured  private (later)
-             data     files
-```
+~~~text
+       ANDROID / iOS USER
+               |
+               v
+   React Native + TypeScript
+       Expo / Expo Router
+               |
+          HTTPS / REST
+               |
+               v
+        Python + FastAPI
+         /      |       \
+        v       v        v
+ Supabase   Supabase   Supabase
+   Auth     PostgreSQL  Storage
+ identity   structured  private
+ and token  app data    documents
+ management
+~~~
 
-The frontend communicates with FastAPI over HTTP/HTTPS. FastAPI applies authentication, authorization, validation, and business rules before accessing PostgreSQL or issuing S3 upload/download permissions.
+- Mobile app provides the interface and communicates with FastAPI.
+- Supabase Auth provides managed authentication.
+- FastAPI verifies the Supabase access token and applies MediVault authorization.
+- PostgreSQL stores structured data and document metadata.
+- Supabase Storage stores documents in a private bucket.
+- Mobile app must not connect directly to PostgreSQL.
 
-## 4. Authenticated request lifecycle
+## 4. Authentication and API requests
 
-A typical protected API request follows this sequence:
+1. Mobile app signs in through the supported Supabase client SDK.
+2. Session credentials are stored using an Expo SecureStore-backed storage adapter.
+3. App sends the access token to FastAPI over HTTPS.
+4. FastAPI verifies the token using Supabase's documented verification approach and trusted project configuration.
+5. FastAPI validates signature and required claims, then derives the user ID from verified claims.
+6. FastAPI checks workspace ownership and resource-level permissions.
+7. Only then does the backend access data or authorize file operations.
 
-1. The frontend sends the request with its access credential.
-2. FastAPI verifies the credential and identifies the user.
-3. The backend loads or verifies the user's relevant family membership and role.
-4. The request data is validated with Pydantic.
-5. The service layer applies business rules.
-6. SQLAlchemy performs the required database operations.
-7. The backend returns only data the user is authorized to receive.
+Token decoding without signature/claim validation is not authentication. A user ID in a request body is never proof of identity.
 
-Authorization must be enforced on the server for every protected resource. Do not rely on hidden frontend controls or unpredictable identifiers.
+## 5. Database architecture
 
-## 5. Medical document upload and access
+Supabase provides managed PostgreSQL. The application accesses it through FastAPI using SQLAlchemy 2 and Alembic.
 
-### Upload flow
+- Keep development and production databases/projects separate.
+- Use a restricted backend database role.
+- Store provider-managed auth identities separately from MediVault profile data; link the application profile to the verified Supabase Auth user UUID.
+- Use foreign keys and constraints to preserve workspace, patient, and record relationships.
+- Do not duplicate password hashes or build a second password store.
+- Confirm plan region, backup, point-in-time recovery, encryption, and operational limits before production.
 
-1. A user selects a document in the frontend.
-2. The frontend requests an upload authorization from FastAPI.
-3. FastAPI authenticates the user and verifies access to the patient and family.
-4. The backend validates permitted file type, size, and metadata.
-5. FastAPI creates a short-lived pre-signed upload URL for a server-generated object key.
-6. The frontend uploads the file directly to the private S3 bucket.
-7. The backend verifies the uploaded object and persists its metadata in PostgreSQL.
+## 6. File storage architecture
 
-The implementation must account for failed uploads and orphaned objects so incomplete uploads do not create misleading medical-record entries.
+Use a private Supabase Storage bucket. The backend authorizes each operation before creating short-lived upload/download permission for the exact object.
 
-### Download flow
+### Upload
+1. App requests upload permission from FastAPI.
+2. Backend verifies identity and ownership.
+3. Backend validates file constraints and creates a server-generated object key.
+4. Backend creates short-lived upload authorization using server-side credentials.
+5. App uploads using that authorization.
+6. Backend verifies the object and persists metadata.
 
-1. The user requests a medical document.
-2. FastAPI authenticates the user.
-3. The backend verifies family membership and permission to access the patient and record.
-4. FastAPI issues a short-lived pre-signed download URL.
-5. The frontend uses that URL to retrieve the private object.
+### Download
+1. App requests a record.
+2. Backend verifies ownership and resource relationships.
+3. Backend creates a short-lived signed URL for the private object.
+4. App downloads the object.
 
-Public S3 object access is not permitted.
+Never expose the Supabase service-role/secret key to the mobile app. A privileged service key may bypass Storage RLS; backend authorization must therefore be correct and independently tested. Storage RLS can be an additional layer where supported, not a reason to skip API checks.
 
-## 6. Core data model
+## 7. Backend organization
 
-| Entity | Responsibility |
-|---|---|
-| Users | Login accounts and profile information |
-| Families | Family workspaces and tenant boundary |
-| Family Memberships | User-family relationship and role |
-| Family Invitations | Pending and historical invitations |
-| Patients | Patient profiles owned by a family |
-| Medical Records | Document metadata linked to a patient and family |
-| Subscriptions | Family-level plan and billing references |
-| Audit Logs | Append-only security and activity history |
-| Refresh Tokens | Hashed refresh-token/session persistence and rotation tracking |
+Keep the existing repository path medivault-backend during the planning reset; do not move directories for cosmetic consistency.
 
-A user may belong to multiple families. Each family may have multiple members and patient profiles. The detailed columns, constraints, and relationships are in [database-design.md](database-design.md).
+A target backend layout can evolve toward:
 
-## 7. Backend module layout
-
-The backend will be organized by responsibility. A starting structure is:
-
-```text
+~~~text
 medivault-backend/
 ├── app/
 │   ├── api/
@@ -189,60 +117,38 @@ medivault-backend/
 │   ├── models/
 │   ├── schemas/
 │   ├── services/
-│   ├── repositories/
-│   ├── modules/
 │   └── main.py
 ├── migrations/
 ├── tests/
 └── pyproject.toml
-```
+~~~
 
-The exact layout can be adjusted during project initialization. Avoid adding empty abstractions before there is a clear use for them.
+Add the mobile app in a clearly named medivault-mobile/ directory when frontend setup begins. Do not create empty folders or abstractions prematurely.
 
-## 8. Security requirements
+## 8. Product releases
 
-### Authentication
+- **V1:** Mobile personal/family medical vault, patient profiles, private documents, record organization, and history.
+- **V1.x:** Reliability, accessibility, security, backup/export/deletion improvements.
+- **V2:** Controlled sharing, doctor access, and desktop-friendly web portal.
+- **V3:** Carefully reviewed pharmacy, delivery, and insurance integrations.
+- **V4:** Broader healthcare ecosystem and optional intelligent document processing.
 
-- Hash passwords with Argon2; never store plaintext passwords.
-- Use short-lived access tokens.
-- Rotate refresh tokens and detect reuse.
-- Store refresh-token/session secrets hashed at rest.
-- Protect refresh-token cookies with HttpOnly, Secure, and appropriate SameSite settings.
+See [product-specification.md](product-specification.md).
 
-### Authorization and tenant isolation
+## 9. Security and privacy
 
-- Verify family membership and role on every protected family resource.
-- Check that the patient and medical record belong to the same family.
-- Do not treat a UUID as proof of access.
-- Apply least-privilege rules to owners, administrators, and members.
+See [security-architecture.md](security-architecture.md). Core invariants: backend-enforced authorization, private document storage, short-lived scoped URLs, no privileged credentials in the app, no real medical data in development, minimal sensitive logging, tested backups, and independent security review before production use with real medical data.
 
-### File security
+## 10. Development approach
 
-- Keep S3 buckets private.
-- Use short-lived pre-signed URLs.
-- Generate storage keys on the server; do not trust client-supplied paths.
-- Validate file size and content type, and consider content inspection before production.
-- Avoid logging pre-signed URLs or document contents.
+1. Define product behavior and acceptance criteria.
+2. Understand relevant concepts before implementation.
+3. Design data flow and threat model.
+4. Implement one small vertical feature at a time.
+5. Add tests, including negative authorization tests.
+6. Review and explain code before committing.
+7. Update documentation when decisions or behavior change.
 
-### Database and application security
+## 11. Architecture change policy
 
-- Use parameterized ORM/database operations.
-- Keep credentials and secrets outside source control.
-- Restrict database and cloud permissions.
-- Apply rate limits to sensitive endpoints.
-- Keep audit logs free of passwords, tokens, and unnecessary medical details.
-- Plan backups, restoration tests, and data-retention procedures.
-
-## 9. Development principles
-
-1. Keep a modular monolith until there is a demonstrated need to split services.
-2. Make the backend the authority for access control.
-3. Enforce data integrity in PostgreSQL as well as application code.
-4. Use Alembic migrations for schema changes.
-5. Add automated tests alongside features.
-6. Introduce infrastructure only when it solves a current requirement.
-7. Keep this document aligned with implemented decisions.
-
-## 10. Future enhancements
-
-Potential later features include OCR, document search, medical-history summaries, reminders, appointment management, expanded sharing permissions, portals, and a mobile application. They are outside the initial implementation scope.
+This is the V1 baseline. Do not change the stack because a different tool is fashionable. Reconsider a decision only with evidence of a product requirement, security issue, operational constraint, or material engineering benefit. Record reason, alternatives, consequences, and migration plan in an architecture decision record.

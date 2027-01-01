@@ -1,3 +1,5 @@
+> **Historical planning draft — not approved for implementation.** This schema was written for an earlier web-first/custom-auth/AWS S3 direction. MediVault V1 now uses Supabase Auth, Supabase-managed PostgreSQL, private Supabase Storage, and a single-owner workspace model. The user/auth identity model and V1 scope must be redesigned before creating migrations. Do not implement this document or its DBML as-is. See [Product Specification](product-specification.md), [System Architecture](architecture.md), and [Security Architecture](security-architecture.md).
+
 # MediVault — Database Design
 
 ## 1. Overview

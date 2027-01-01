@@ -1,3 +1,12 @@
+// HISTORICAL DRAFT — DO NOT IMPLEMENT.
+// This diagram belongs to the previous web-first/custom-auth/AWS S3 design.
+// It includes family memberships, invitations, subscriptions, and refresh-token
+// tables that are outside the single-owner V1 scope. It also models password
+// hashes and custom refresh tokens, which conflict with the selected Supabase
+// Auth approach. Retained only for historical reference.
+// See product-specification.md, architecture.md, and security-architecture.md
+// before designing the replacement V1 schema.
+
 Project MediVault {
   database_type: 'PostgreSQL'
   Note: 'Family medical-record platform. UUID primary keys; timestamps are stored in UTC.'

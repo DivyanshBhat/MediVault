@@ -1,0 +1,42 @@
+:root {
+  color-scheme: light;
+  --mv-canvas: #E8EBE4;
+  --mv-focus: #1C6585;
+  --mv-safe-top: env(safe-area-inset-top, 0px);
+  --mv-safe-right: env(safe-area-inset-right, 0px);
+  --mv-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --mv-safe-left: env(safe-area-inset-left, 0px);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--mv-canvas);
+}
+
+body {
+  overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+}
+
+*:focus-visible {
+  outline: 2px solid var(--mv-focus);
+  outline-offset: 2px;
+}
+
+*:focus:not(:focus-visible) {
+  outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

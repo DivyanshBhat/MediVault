@@ -11,9 +11,9 @@ Use synthetic data only in local development, automated tests, demos, screenshot
 
 ## 2. Threat model
 
-Consider account takeover, phishing, brute force, stolen or invalid tokens, IDOR, broken object-level authorization, malicious uploads, signed URL leakage, secrets committed to Git, excessive database/cloud permissions, sensitive logging, dependency vulnerabilities, accidental deletion, and failed recovery.
+Consider account takeover, phishing, brute force, stolen or invalid tokens, IDOR, broken object-level authorization, cross-site scripting (XSS), cross-origin misconfiguration (CORS), CSRF (if cookies are later used), malicious uploads, signed URL leakage, secrets committed to Git or bundled into client JavaScript, excessive database/cloud permissions, sensitive logging, dependency vulnerabilities, accidental deletion, and failed recovery.
 
-Revisit the threat model whenever new roles, integrations, data types, or sharing features are introduced.
+Revisit the threat model whenever new roles, platforms, integrations, data types, or sharing features are introduced.
 
 ## 3. Authentication
 
@@ -23,9 +23,11 @@ Use **Supabase Auth** for V1 instead of implementing a custom password and sessi
 
 ### Request flow
 
-1. The mobile app authenticates using the supported Supabase client SDK.
-2. The SDK manages the provider session and token refresh using an Expo SecureStore-backed storage adapter suitable for React Native.
-3. The app sends the access token to FastAPI over HTTPS as a bearer credential.
+1. The universal Expo app (Android, iOS, or desktop web) authenticates using the supported Supabase client SDK.
+2. Session storage uses a **platform-specific adapter**:
+   - **Android / iOS:** Expo SecureStore-backed storage adapter suitable for React Native.
+   - **Desktop web:** A separate web adapter (since `expo-secure-store` is native-only), governed by the browser security controls and production gate in Section 8.
+3. The app sends the access token to FastAPI over HTTPS as a bearer credential (or via hardened HttpOnly cookies if adopted for web later).
 4. FastAPI validates the token using Supabase's documented verification mechanism and trusted project configuration/JWKS.
 5. FastAPI validates signature, issuer, audience where applicable, expiry, and required claims.
 6. FastAPI derives the user ID from verified claims and then applies MediVault authorization.
@@ -56,7 +58,7 @@ For each operation:
 4. Check operation-specific permission.
 5. Perform the operation and record a minimal audit event when appropriate.
 
-Never rely on hidden buttons, client-side route guards, UUID secrecy, or a previously successful request as authorization.
+Never rely on hidden buttons, client-side route guards, UUID secrecy, CORS settings, or a previously successful request as authorization.
 
 ### Later model
 
@@ -65,7 +67,7 @@ V2 may introduce family memberships, roles, invitations, doctor access, and scop
 ## 5. Database security
 
 - Supabase-managed PostgreSQL is the source of truth for structured application data.
-- The mobile app must not connect directly to PostgreSQL.
+- Neither the mobile app nor the web client may connect directly to PostgreSQL.
 - Database access goes through FastAPI.
 - Use a dedicated backend database role with only necessary privileges; never use a database superuser in the application.
 - Use SQLAlchemy parameterized operations; never concatenate untrusted input into SQL.
@@ -95,7 +97,7 @@ Use **Supabase Storage** with a private bucket for V1.
 3. FastAPI creates a short-lived signed download URL for the exact private object.
 4. App downloads the object.
 
-Signed URLs are bearer credentials: never log them, put them in analytics, or expose them unnecessarily.
+Signed URLs are bearer credentials: never log them, put them in analytics, keep them in browser history/query strings unnecessarily, or expose them longer than needed.
 
 ### File controls
 - Private bucket only; no public medical-document URLs.
@@ -105,26 +107,40 @@ Signed URLs are bearer credentials: never log them, put them in analytics, or ex
 - Generate safe display filenames; prevent path traversal and header injection.
 - Assess malware scanning/quarantine before production. Do not assume Storage provides this automatically.
 - Define orphan cleanup and deletion consistency.
-- Avoid serving untrusted uploads inline from a trusted application origin without considering content-disposition and content-sniffing risks.
+- Avoid serving untrusted uploads inline from a trusted application origin without considering `Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, and content-sniffing/stored-XSS risks.
 
 ## 7. Secrets and client configuration
 
-- A Supabase publishable/anon client key may be included in the mobile app as designed by Supabase, but it is not an authorization mechanism.
+- A Supabase publishable/anon client key may be included in the universal Expo app as designed by Supabase, but it is not an authorization mechanism.
 - Supabase secret/service-role keys, database passwords, signing secrets, and cloud credentials remain server-side.
-- Never place privileged keys in React Native environment variables, app bundles, Git, screenshots, or issue reports.
+- Anything prefixed with `EXPO_PUBLIC_` is bundled directly into mobile binaries **and** publicly downloadable web JavaScript. Never place privileged keys, internal credentials, or secrets in `EXPO_PUBLIC_*` variables.
 - Store deployment secrets in a hosting provider's secret manager.
-- Keep .env files out of version control; commit placeholders only.
+- Keep `.env` files out of version control; commit placeholders only.
 - Rotate credentials if exposed and review access logs.
 
 ## 8. Transport, device, and session security
 
+### Shared transport and client rules
 - Require HTTPS/TLS for deployed API and provider communication.
-- Store session credentials using Expo SecureStore through a supported Supabase client storage adapter.
-- Do not store sensitive tokens in AsyncStorage or ordinary preferences.
 - Avoid persistent local copies of medical documents unless a reviewed offline feature requires them.
 - Protect caches and clear them on logout/account change where appropriate.
 - Avoid sensitive content in push notifications, lock-screen previews, analytics, and crash reports.
+
+### Mobile-specific (Android / iOS)
+- Store session credentials using Expo SecureStore through a supported Supabase client storage adapter.
+- Do not store sensitive tokens in `AsyncStorage` or ordinary preferences.
 - Consider rooted/jailbroken devices and local compromise in the threat model; do not promise client-side storage alone prevents these threats.
+
+### Desktop web / browser-specific security
+- **Session storage limitation:** `expo-secure-store` does **not** run in web browsers. Any token stored in `localStorage` or `sessionStorage` is accessible to JavaScript running on the same origin and can be stolen if an XSS vulnerability exists.
+- **Required web session decision before real medical data:**
+  - During synthetic-data development, a dedicated web storage adapter may be used (preferring reduced persistence such as `sessionStorage` or in-memory where practical, with short token lifetimes and explicit sign-out).
+  - **Before accepting real medical records on desktop web**, evaluate and adopt either **HttpOnly, Secure, SameSite cookies** (managed via a backend/BFF auth flow) or obtain explicit sign-off during the independent security review on the compensating controls for browser token storage.
+- **CSRF protection (if cookies are used):** Enforce `SameSite=Lax`/`Strict` plus CSRF tokens or strict `Origin` checks for state-changing requests.
+- **CORS allowlist:** Configure `CORS_ORIGINS` in FastAPI with exact allowed dev/prod web origins. Never use wildcard `*` with credentialed requests. CORS only governs browsers; it does not replace authentication or authorization.
+- **XSS prevention and security headers:** Serve the deployed static web bundle with a strict Content Security Policy (CSP), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` (or `strict-origin-when-cross-origin`), `frame-ancestors 'none'` (clickjacking protection), and HSTS over HTTPS. Never inject untrusted HTML (`dangerouslySetInnerHTML`, unsanitized rich text).
+- **Shared computers and caches:** Clear in-memory state, query caches, and browser session storage on logout. Warn users about downloading medical files onto shared/public devices.
+- **Third-party scripts:** Avoid unnecessary third-party analytics, tracking pixels, or external CDN scripts that widen the XSS supply-chain surface.
 
 ## 9. Logging and audit
 
@@ -140,12 +156,14 @@ Logs must not contain passwords, tokens, signed URLs, document contents, or unne
 - Tests for cross-workspace and mismatched patient/record relationships.
 - Tests for oversized, malformed, and disallowed uploads.
 - Tests for expired/invalid tokens and provider verification failures.
+- CORS allowlist tests (disallowed origins rejected; allowed origins match configuration).
+- Web security review covering CSP/headers, logout cache clearing, and absence of unsafe DOM sinks.
 - Dependency and secret scanning in CI.
 - Review errors, logs, and analytics for sensitive leakage.
 - Backup restoration drills.
 - Independent security assessment/penetration testing before real medical data is accepted.
 
-Use OWASP ASVS as an application-security reference, OWASP API Security guidance for API risks, and OWASP MASVS for mobile security. Select an appropriate verification level with a qualified reviewer; mentioning a standard does not establish compliance.
+Use OWASP ASVS as an application-security reference (covering both API and web client), OWASP API Security guidance for API risks, and OWASP MASVS for mobile security. Select an appropriate verification level with a qualified reviewer; mentioning a standard does not establish compliance.
 
 ## 11. Encryption and data protection
 
@@ -158,6 +176,6 @@ Use OWASP ASVS as an application-security reference, OWASP API Security guidance
 
 ## 12. Production gate
 
-Do not accept real medical records until the threat model, auth/recovery configuration, authorization tests, private bucket/signed URL tests, secret review, logging review, backup restoration, dependency scans, privacy/retention/export/deletion processes, and an independent security review have been completed.
+Do not accept real medical records until the threat model, auth/recovery configuration, mobile and web session-storage decisions, authorization tests, private bucket/signed URL tests, CORS and web security headers/CSP, secret review (including `EXPO_PUBLIC_*`), logging review, backup restoration, dependency scans, privacy/retention/export/deletion processes, and an independent security review have been completed.
 
 This document is a design baseline, not a guarantee of security, legal compliance, or certification.

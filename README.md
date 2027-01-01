@@ -4,11 +4,11 @@
 
 MediVault is a family medical-record management product designed to help people organize patient profiles and medical documents in one private place.
 
-> **Project status:** Planning reset — mobile-first V1 architecture documented; implementation is not production-ready.
+> **Project status:** Planning baseline — universal V1 architecture (Android, iOS, and desktop web) documented; implementation is not production-ready.
 
 ## Product direction
 
-V1 is an Android and iOS application for managing medical information for multiple patient profiles from one account.
+V1 is a universal application for **Android, iOS, and desktop web** (built from one Expo codebase) for managing medical information for multiple patient profiles from one account.
 
 ### V1 goals
 
@@ -17,6 +17,7 @@ V1 is an Android and iOS application for managing medical information for multip
 - Patient profiles for family members, including people without their own MediVault account.
 - Medical-record metadata and document uploads.
 - Organized records and chronological history.
+- Responsive interface that works on phone and desktop browser screens.
 - Server-enforced ownership and access checks.
 - Free plan for up to three active patient profiles; premium is a later commercial feature.
 
@@ -28,8 +29,8 @@ See [Product Specification](docs/product-specification.md) for scope and release
 
 | Layer | Technology |
 |---|---|
-| Mobile app | React Native + TypeScript |
-| Mobile tooling | Expo + Expo Router |
+| Frontend app | React Native + TypeScript (universal: Android, iOS, desktop web) |
+| Frontend tooling | Expo + Expo Router (`react-native-web`, `web.output: "single"`) |
 | API | Python + FastAPI |
 | API validation | Pydantic |
 | ORM | SQLAlchemy 2 |
@@ -40,20 +41,21 @@ See [Product Specification](docs/product-specification.md) for scope and release
 | Version control | Git + GitHub |
 | CI | GitHub Actions (introduced with automated tests) |
 
-No custom password/authentication system, AWS S3, Redis, Celery, Kubernetes, GraphQL, or microservices in the initial V1 architecture. Add infrastructure only when a real requirement justifies it.
+No separate Vite/Next.js web frontend, custom password/authentication system, AWS S3, Redis, Celery, Kubernetes, GraphQL, or microservices in the initial V1 architecture. Add infrastructure only when a real requirement justifies it.
 
 ## High-level architecture
 
 ~~~text
-        Android / iOS
-              |
-              v
- React Native + TypeScript
-         Expo Router
-              |
+  Android / iOS / Desktop Web
+               |
+               v
+  React Native + TypeScript
+    Expo + Expo Router
+   (single universal app)
+               |
           HTTPS / REST
-              |
-              v
+               |
+               v
        Python + FastAPI
         /      |       \
        v       v        v
@@ -62,18 +64,19 @@ No custom password/authentication system, AWS S3, Redis, Celery, Kubernetes, Gra
  identity  app data   private files
 ~~~
 
-The mobile app communicates with FastAPI. FastAPI verifies the Supabase Auth access token, enforces MediVault authorization, and accesses PostgreSQL or issues narrowly scoped, short-lived storage permissions.
+The Expo app (mobile and desktop web) communicates with FastAPI. FastAPI verifies the Supabase Auth access token, enforces MediVault authorization, and accesses PostgreSQL or issues narrowly scoped, short-lived storage permissions.
 
-The mobile app must never contain Supabase secret/service-role keys or direct database credentials. Medical documents must remain in a private storage bucket.
+Client code (mobile bundles and public web JavaScript) must never contain Supabase secret/service-role keys or direct database credentials. Medical documents must remain in a private storage bucket.
 
 ## Security principles
 
 - Authentication is delegated to Supabase Auth; FastAPI independently verifies access tokens.
 - Authorization is enforced by the backend for every protected resource.
 - A UUID or hidden frontend control is never proof of permission.
+- Native mobile sessions use Expo SecureStore; web sessions use a separate platform-specific adapter with explicit browser-security controls (XSS/CSP, CORS allowlist, logout cleanup).
 - File uploads/downloads require server-side ownership checks.
 - Use short-lived signed storage URLs and never log them.
-- Keep secrets out of Git and mobile bundles.
+- Keep secrets out of Git, mobile bundles, and public web builds (`EXPO_PUBLIC_*`).
 - Use synthetic data only in development and testing.
 - Review backups, recovery, retention, deletion, and privacy before production.
 - Obtain independent security review before accepting real medical records.
@@ -98,12 +101,13 @@ MediVault/
 │   ├── product-specification.md
 │   ├── architecture.md
 │   ├── security-architecture.md
+│   ├── repository-audit.md
 │   ├── database-design.md
 │   ├── database.dbml
 │   ├── er-diagram.svg
 │   └── roadmap.md
-├── medivault-backend/       # Existing starter; to be audited and aligned
-├── medivault-mobile/        # To be initialized during frontend setup
+├── medivault-backend/       # Minimal FastAPI starter (health endpoint only)
+├── medivault-mobile/        # Universal Expo starter (Android, iOS, desktop web)
 ├── .env.example
 ├── .gitignore
 ├── LICENSE
@@ -116,16 +120,16 @@ The existing database design and ER diagram are historical planning drafts. They
 
 | Release | Direction |
 |---|---|
-| V1 | Mobile personal/family medical vault |
+| V1 | Universal personal/family medical vault (Android, iOS, desktop web) |
 | V1.x | Reliability, accessibility, security, export and deletion improvements |
-| V2 | Controlled sharing, doctor access, desktop-friendly web portal |
+| V2 | Controlled sharing, family memberships, doctor access, and expanded portal workflows |
 | V3 | Pharmacy, delivery, and insurance integrations |
 | V4 | Broader healthcare ecosystem and optional intelligent document processing |
 
 ## Project information
 
 - **Project:** MediVault
-- **Initial platform:** Android and iOS
+- **Initial platforms:** Android, iOS, and desktop web (single universal Expo app)
 - **Architecture:** Client-server, modular monolith backend
 - **License:** MIT (see [LICENSE](LICENSE))
 - **Repository:** [DivyanshBhat/MediVault](https://github.com/DivyanshBhat/MediVault)

@@ -5,14 +5,17 @@
 
 ## 1. Overview
 
-MediVault V1 is a mobile-first Android and iOS application. It uses a client-server architecture and a **modular monolith** backend. The backend is the authority for business rules and authorization.
+MediVault V1 uses a **single universal Expo application** serving **Android, iOS, and desktop web** alongside a **modular monolith** FastAPI backend. The backend is the authority for business rules and authorization.
+
+Maintaining one Expo Router codebase avoids duplicating screens, API clients, validation, and authentication logic across separate mobile and web repositories.
 
 ## 2. Final V1 technology baseline
 
 | Layer | Selected technology | Responsibility |
 |---|---|---|
-| Mobile app | React Native + TypeScript | Android/iOS interface |
-| Mobile tooling | Expo + Expo Router | Development, navigation, builds |
+| Frontend app | React Native + TypeScript | Shared UI for Android, iOS, and desktop web |
+| Frontend tooling | Expo + Expo Router (`react-native-web`) | Development, file-based routing, native and web builds |
+| Web output mode | `web.output: "single"` (SPA) | Static client bundle served to browsers without an extra Node server |
 | Server-state handling | TanStack Query when needed | API data fetching/cache lifecycle |
 | Local UI state | React state/context initially | Local interface state |
 | Backend language | Python | Server-side logic |
@@ -28,16 +31,27 @@ MediVault V1 is a mobile-first Android and iOS application. It uses a client-ser
 
 ### Deliberate exclusions initially
 
-No Vite/web React frontend for V1, custom password/authentication system, AWS S3, Redis, Celery, Kubernetes, GraphQL, microservices, or Redux unless a demonstrated requirement justifies a change.
+No **separate** Vite/Next.js web frontend for V1, custom password/authentication system, AWS S3, Redis, Celery, Kubernetes, GraphQL, microservices, or Redux unless a demonstrated requirement justifies a change.
+
+### Why `web.output: "single"` (SPA)
+
+Expo Router supports three web output modes: `single` (SPA), `static` (SSG), and `server` (SSR).
+
+- `single` emits a single `index.html` and JavaScript bundle that can be hosted on any static host with SPA fallback routing.
+- MediVault V1 is a private, authenticated application with dynamic patient and record views, so pre-rendering routes at build time (`static`) provides little benefit.
+- FastAPI is already the dedicated server backend; running a separate Node/WinterCG server runtime for `server` mode adds deployment complexity, cost, and attack surface without a clear V1 requirement.
+
+Revisit `server` mode only if a concrete requirement emerges (for example, server-managed HttpOnly cookie auth or SEO-indexed public marketing/portal pages).
 
 ## 3. High-level architecture
 
 ~~~text
-       ANDROID / iOS USER
+  ANDROID / iOS / DESKTOP WEB
                |
                v
    React Native + TypeScript
-       Expo / Expo Router
+      Expo / Expo Router
+    (single universal app)
                |
           HTTPS / REST
                |
@@ -52,24 +66,26 @@ No Vite/web React frontend for V1, custom password/authentication system, AWS S3
  management
 ~~~
 
-- Mobile app provides the interface and communicates with FastAPI.
+- The universal Expo app provides responsive interfaces (native bottom tabs on phones, top navigation bar/sidebar on desktop web) and communicates with FastAPI.
 - Supabase Auth provides managed authentication.
 - FastAPI verifies the Supabase access token and applies MediVault authorization.
 - PostgreSQL stores structured data and document metadata.
 - Supabase Storage stores documents in a private bucket.
-- Mobile app must not connect directly to PostgreSQL.
+- Neither the mobile app nor the web client may connect directly to PostgreSQL.
 
 ## 4. Authentication and API requests
 
-1. Mobile app signs in through the supported Supabase client SDK.
-2. Session credentials are stored using an Expo SecureStore-backed storage adapter.
-3. App sends the access token to FastAPI over HTTPS.
-4. FastAPI verifies the token using Supabase's documented verification approach and trusted project configuration.
-5. FastAPI validates signature and required claims, then derives the user ID from verified claims.
-6. FastAPI checks workspace ownership and resource-level permissions.
-7. Only then does the backend access data or authorize file operations.
+1. The client signs in through the supported Supabase client SDK.
+2. Session credentials are stored using a **platform-specific storage adapter**:
+   - **Android / iOS (`*.native.ts`):** Expo SecureStore-backed storage adapter.
+   - **Desktop web (`*.web.ts`):** A browser-specific adapter, because `expo-secure-store` is native-only and unavailable in browsers. See [security-architecture.md](security-architecture.md#desktop-web--browser-specific-security) for the XSS trade-offs and the production gate before storing real medical data on web.
+3. The client sends the access token to FastAPI over HTTPS as a bearer credential (or via HttpOnly cookies if adopted for web before production).
+4. FastAPI validates the token signature, issuer, audience where applicable, expiry, and required claims using Supabase's documented verification approach and trusted project configuration/JWKS.
+5. FastAPI derives the user ID from verified claims and checks workspace ownership and resource-level permissions.
+6. Only then does the backend access data or authorize file operations.
+7. Browser requests from the desktop web client require an explicit `CORS_ORIGINS` allowlist in FastAPI.
 
-Token decoding without signature/claim validation is not authentication. A user ID in a request body is never proof of identity.
+Token decoding without signature/claim validation is not authentication. A user ID in a request body is never proof of identity. CORS protects browsers only and is never an authorization mechanism.
 
 ## 5. Database architecture
 
@@ -100,11 +116,11 @@ Use a private Supabase Storage bucket. The backend authorizes each operation bef
 3. Backend creates a short-lived signed URL for the private object.
 4. App downloads the object.
 
-Never expose the Supabase service-role/secret key to the mobile app. A privileged service key may bypass Storage RLS; backend authorization must therefore be correct and independently tested. Storage RLS can be an additional layer where supported, not a reason to skip API checks.
+Never expose the Supabase service-role/secret key to mobile or web clients. A privileged service key may bypass Storage RLS; backend authorization must therefore be correct and independently tested. Storage RLS can be an additional layer where supported, not a reason to skip API checks.
 
-## 7. Backend organization
+## 7. Repository organization
 
-Keep the existing repository path medivault-backend during the planning reset; do not move directories for cosmetic consistency.
+Keep existing directory names (`medivault-backend/` and `medivault-mobile/`) during V1 setup; do not rename directories for cosmetic consistency.
 
 A target backend layout can evolve toward:
 
@@ -123,13 +139,13 @@ medivault-backend/
 └── pyproject.toml
 ~~~
 
-Add the mobile app in a clearly named medivault-mobile/ directory when frontend setup begins. Do not create empty folders or abstractions prematurely.
+`medivault-mobile/` is the single universal Expo Router frontend (Android, iOS, and desktop web). Keep route files thin inside `src/app/` and place shared UI, hooks, constants, API helpers, and platform-specific modules (`*.web.ts(x)` / `*.native.ts(x)`) outside `src/app/`. Use platform-specific files only where native and browser behavior genuinely differ (for example, navigation chrome and session storage). Do not create empty folders or abstractions prematurely.
 
 ## 8. Product releases
 
-- **V1:** Mobile personal/family medical vault, patient profiles, private documents, record organization, and history.
+- **V1:** Universal personal/family medical vault (Android, iOS, desktop web), patient profiles, private documents, record organization, and history.
 - **V1.x:** Reliability, accessibility, security, backup/export/deletion improvements.
-- **V2:** Controlled sharing, doctor access, and desktop-friendly web portal.
+- **V2:** Controlled sharing, family memberships, doctor access, and expanded portal workflows.
 - **V3:** Carefully reviewed pharmacy, delivery, and insurance integrations.
 - **V4:** Broader healthcare ecosystem and optional intelligent document processing.
 
@@ -137,7 +153,7 @@ See [product-specification.md](product-specification.md).
 
 ## 9. Security and privacy
 
-See [security-architecture.md](security-architecture.md). Core invariants: backend-enforced authorization, private document storage, short-lived scoped URLs, no privileged credentials in the app, no real medical data in development, minimal sensitive logging, tested backups, and independent security review before production use with real medical data.
+See [security-architecture.md](security-architecture.md). Core invariants: backend-enforced authorization, private document storage, short-lived scoped URLs, no privileged credentials in mobile or web builds, platform-appropriate session handling, strict CORS and web security headers/CSP, no real medical data in development, minimal sensitive logging, tested backups, and independent security review before production use with real medical data.
 
 ## 10. Development approach
 

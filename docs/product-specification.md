@@ -11,9 +11,9 @@ MediVault helps people organize medical information and documents for multiple p
 
 ## Platforms
 
-- **V1:** Android and iOS mobile app using React Native, TypeScript, and Expo.
-- **Later:** A separate responsive web app/doctor portal for desktop workflows.
-- FastAPI exposes a REST API that future clients can reuse.
+- **V1:** **Android, iOS, and desktop web** delivered from a single universal Expo application (React Native, TypeScript, Expo Router, and `react-native-web`).
+- **Later:** Expanded role-based web workflows (for example, a dedicated doctor-access portal) built on the same REST API.
+- FastAPI exposes a REST API that all clients reuse.
 
 ## V1 scope
 
@@ -26,8 +26,9 @@ MediVault helps people organize medical information and documents for multiple p
 6. Upload, list, view, download, and delete medical documents.
 7. Organize records by patient and category.
 8. A basic chronological record history.
-9. Appropriate audit events for sensitive operations.
-10. Clear loading, empty, validation, and error states.
+9. Responsive layouts suitable for phones (Android/iOS) and desktop web browsers.
+10. Appropriate audit events for sensitive operations.
+11. Clear loading, empty, validation, and error states.
 
 ### Not in first V1 release
 - Doctor accounts, external sharing, or public sharing links.
@@ -92,9 +93,9 @@ V1 is intentionally single-owner. Only the authenticated workspace owner can acc
 
 | Release | Focus |
 |---|---|
-| V1 | Personal/family medical vault: account, patient profiles, private documents, record organization and history |
+| V1 | Universal personal/family medical vault (Android, iOS, desktop web): account, patient profiles, private documents, record organization and history |
 | V1.x | Reliability, accessibility, security, backup/export/deletion improvements |
-| V2 | Controlled sharing, family memberships, doctor access, desktop-friendly web portal |
+| V2 | Controlled sharing, family memberships, doctor access, and expanded portal workflows |
 | V3 | Carefully vetted pharmacy, delivery, and insurance integrations |
 | V4 | Broader healthcare ecosystem and optional intelligent document processing |
 

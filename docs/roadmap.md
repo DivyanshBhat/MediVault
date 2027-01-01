@@ -1,196 +1,156 @@
 # MediVault Development Roadmap
 
-## Project vision
+**Status:** Planning baseline  
+**Last reviewed:** 2027-01-01
 
-MediVault is a secure family medical-record management platform.
+MediVault V1 is a mobile-first personal/family medical vault. See [product-specification.md](product-specification.md), [architecture.md](architecture.md), and [security-architecture.md](security-architecture.md).
 
-> Your family's complete medical history. One tap away.
+## Phase 0 — Repository and environment audit
 
-The goal is to build a working full-stack application while learning and applying sound software-engineering practices. This roadmap distinguishes completed planning from features that have not yet been implemented.
+- [x] GitHub repository exists.
+- [x] Preserve existing repository and Git history.
+- [x] Establish mobile-first V1 technology baseline.
+- [x] Document product scope, architecture, and security baseline.
+- [ ] Audit existing backend starter against the new baseline.
+- [ ] Remove/replace obsolete auth and storage configuration only after understanding it.
+- [ ] Set up local development environments and separate development credentials.
+- [ ] Confirm Supabase project region and plan constraints.
 
-## Project status
+## Phase 1 — Learn foundations
 
-- Repository and initial documentation exist.
-- The React + TypeScript frontend and Python + FastAPI backend are the selected architecture.
-- PostgreSQL schema design is documented.
-- Backend and frontend implementation have not yet been marked complete.
+- [ ] Git/GitHub: status, add, commit, push, pull, branches, and reviewing diffs.
+- [ ] TypeScript and React Native fundamentals needed for the app.
+- [ ] HTTP, REST, JSON, status codes, and API lifecycle.
+- [ ] Python/FastAPI fundamentals needed for backend modules.
+- [ ] SQL/PostgreSQL: schema, keys, constraints, joins, indexes, transactions.
+- [ ] Authentication: identity, sessions, access/refresh tokens, MFA, recovery.
+- [ ] Authorization: ownership, RBAC, resource-level access, IDOR, deny-by-default.
+- [ ] File-upload security and private object storage.
+- [ ] Threat modelling and secure development basics.
 
----
+Learn each topic when it becomes relevant; do not turn this into a huge prerequisite curriculum.
 
-## Phase 0 — Repository and development environment
+## Phase 2 — Product and system design
 
-- [x] GitHub repository created.
-- [x] Git initialized and initial files committed.
-- [x] README and LICENSE added.
-- [x] `.gitignore` configured.
-- [x] Define the Python backend project configuration and dependency groups.
-- [x] Add the initial FastAPI application entry point and health-check endpoint.
-- [x] Add backend setup instructions and test-directory placeholder.
-- [ ] Confirm local Python version and virtual-environment workflow.
-- [ ] Confirm PostgreSQL installation and local connection.
-- [ ] Set up frontend tooling when frontend work begins.
-- [x] Add environment-variable examples without committing secrets.
+- [ ] Finalize V1 journeys and acceptance criteria.
+- [ ] Define workspace, user, patient, medical-record, and document concepts.
+- [ ] Draw data-flow and trust-boundary diagrams.
+- [ ] Define V1 single-owner authorization matrix.
+- [ ] Review conceptual database schema.
+- [ ] Decide supported document formats and size limits.
+- [ ] Define failure, retry, orphan-file, deletion, and recovery behavior.
+- [ ] Review threat model before sensitive implementation.
 
-## Phase 1 — Architecture and database design
+## Phase 3 — Development foundation
 
-- [x] Define the application purpose and core capabilities.
-- [x] Select React + TypeScript + Vite for the frontend.
-- [x] Select Python + FastAPI for the backend.
-- [x] Select PostgreSQL, SQLAlchemy 2, and Alembic.
-- [x] Identify core entities and relationships.
-- [x] Plan UUID identifiers and soft deletion.
-- [x] Document family-level membership and access control.
-- [x] Create the ER diagram and keep its editable DBML source in the repository.
-- [x] Document the composite family/patient integrity constraint in the schema and diagram.
-- [ ] Validate the DBML in dbdiagram.io and export/verify the final diagram rendering.
+- [ ] Establish Python virtual environment and dependency management.
+- [ ] Review and simplify FastAPI starter.
+- [ ] Configure app settings and environment validation.
+- [ ] Connect to separate development Supabase PostgreSQL database.
+- [ ] Configure SQLAlchemy 2 and Alembic.
+- [ ] Add health/readiness checks without exposing secrets.
+- [ ] Add Pytest and database test fixtures.
+- [ ] Initialize Expo + React Native + TypeScript app in medivault-mobile/.
+- [ ] Configure Expo Router and initial design/navigation foundation.
+- [ ] Add GitHub Actions after meaningful tests exist.
 
-## Phase 2 — SQL and PostgreSQL fundamentals (next)
+## Phase 4 — Authentication
 
-### Learn
+- [ ] Configure Supabase Auth development project.
+- [ ] Configure registration, email verification, login, logout, and recovery.
+- [ ] Integrate supported Supabase client SDK in React Native.
+- [ ] Configure Expo SecureStore-backed session storage adapter.
+- [ ] Configure FastAPI token verification against trusted Supabase project.
+- [ ] Validate signatures and required claims; reject invalid/expired tokens.
+- [ ] Add rate limits and safe authentication errors.
+- [ ] Test expired, malformed, invalid, and wrong-project tokens.
+- [ ] Verify privileged keys and tokens are not exposed in app bundles or logs.
 
-- [ ] Relational database concepts and PostgreSQL basics.
-- [ ] SQL data types, including UUID, VARCHAR, DATE, TIMESTAMPTZ, BOOLEAN, BIGINT, and JSONB.
-- [ ] CREATE DATABASE and CREATE TABLE.
-- [ ] Primary keys and foreign keys.
-- [ ] NOT NULL, UNIQUE, CHECK, and DEFAULT constraints.
-- [ ] INSERT, SELECT, UPDATE, and DELETE.
-- [ ] WHERE, ORDER BY, LIMIT, and pagination basics.
-- [ ] JOIN operations.
-- [ ] GROUP BY and aggregate functions.
-- [ ] Index fundamentals and query plans.
-- [ ] Transactions and isolation basics.
+## Phase 5 — V1 data model and patient profiles
 
-### Apply to MediVault
+- [ ] Redesign old database draft to link MediVault profiles to Supabase Auth user UUIDs.
+- [ ] Create workspace and patient-profile tables.
+- [ ] Add foreign keys, unique/check constraints, and indexes.
+- [ ] Create Alembic migrations and test upgrade paths.
+- [ ] Implement workspace initialization.
+- [ ] Implement create, view, update, and deactivate patient profiles.
+- [ ] Enforce free plan's three-active-patient limit transactionally.
+- [ ] Test that one account cannot access another account's workspace.
 
-- [ ] Create the local `medivault` database.
-- [ ] Create the initial schema in a development database.
-- [ ] Insert and query sample, non-sensitive test data.
-- [ ] Verify constraints and relationships.
+## Phase 6 — Medical records and private storage
 
-## Phase 3 — Python and FastAPI backend foundation
+- [ ] Create private Supabase Storage bucket in development project.
+- [ ] Define upload and download authorization flows.
+- [ ] Keep Supabase secret/service-role credentials server-side only.
+- [ ] Generate random server-controlled object keys.
+- [ ] Enforce file-size, allowlisted-format, and content-signature checks.
+- [ ] Implement short-lived upload authorization.
+- [ ] Verify uploaded objects before committing record metadata.
+- [ ] Implement authorized short-lived download URLs.
+- [ ] Handle failed uploads, orphaned objects, deletion, and retry behavior.
+- [ ] Assess malware scanning/quarantine before production.
+- [ ] Add audit events without recording document contents, tokens, or signed URLs.
 
-The repository currently contains only a minimal FastAPI starter and health-check endpoint. The remaining tasks below are still pending.
+## Phase 7 — Mobile user experience
 
-- [ ] Create a Python virtual environment.
-- [x] Create the initial FastAPI application entry point (health check only).
-- [ ] Add configuration and environment-variable handling.
-- [ ] Connect FastAPI to PostgreSQL using SQLAlchemy 2.
-- [ ] Configure Alembic migrations.
-- [x] Add a starter health-check endpoint.
-- [ ] Establish a consistent API response and error-handling approach.
-- [x] Add Pytest, an initial test structure, and a health-check test.
-- [ ] Organize the backend into modules without unnecessary abstractions.
+- [ ] Build registration, login, recovery, and session screens.
+- [ ] Build dashboard.
+- [ ] Build patient profile list and detail screens.
+- [ ] Build medical-record list and detail screens.
+- [ ] Build upload flow and progress/error states.
+- [ ] Build record categories and chronological history.
+- [ ] Add loading, empty, offline, and error states.
+- [ ] Add accessibility and layout checks.
+- [ ] Integrate app with FastAPI.
 
-## Phase 4 — Authentication and authorization
+## Phase 8 — V1 quality and security assurance
 
-- [ ] Implement registration and login.
-- [ ] Hash passwords using Argon2.
-- [ ] Implement short-lived access tokens.
-- [ ] Design and persist refresh-token/session records before implementing refresh-token rotation.
-- [ ] Store refresh-token secrets hashed at rest.
-- [ ] Implement refresh, rotation, logout, and token-reuse handling.
-- [ ] Configure secure HttpOnly cookies for browser refresh tokens.
-- [ ] Add authentication dependencies and protected endpoints.
-- [ ] Add rate limiting for sensitive authentication routes.
-- [ ] Test authentication failure and authorization boundaries.
+- [ ] Unit/integration tests for core business rules.
+- [ ] Negative authorization tests for every sensitive endpoint.
+- [ ] Cross-account IDOR tests.
+- [ ] File upload/download authorization tests.
+- [ ] Invalid token and session edge-case tests.
+- [ ] Review logs, analytics, crash reporting, and data exposure.
+- [ ] Add dependency and secret scanning.
+- [ ] Configure backup and perform restoration test.
+- [ ] Define account export, deletion, retention, and privacy workflows.
+- [ ] Complete independent security review appropriate to the risk.
+- [ ] Do not use real medical records until production gate in security-architecture.md is satisfied.
 
-## Phase 5 — Families, memberships, and patients
+## Phase 9 — Deployment and release
 
-- [ ] Create family workspaces.
-- [ ] Add the creator as the initial family owner.
-- [ ] Implement family membership and role checks.
-- [ ] Implement family invitations and invitation acceptance.
-- [ ] Create and update patient profiles.
-- [ ] Implement soft deletion and ordinary-query filtering.
-- [ ] Enforce the free-plan limit of three active patients per family.
-- [ ] Add transaction-safe checks for patient limits.
-- [ ] Test that users cannot access another family's data.
-
-## Phase 6 — Medical records and private file storage
-
-- [ ] Implement medical-record metadata endpoints.
-- [ ] Validate that each record's patient and family match.
-- [ ] Configure a private AWS S3 bucket and least-privilege credentials.
-- [ ] Generate server-controlled object keys.
-- [ ] Implement short-lived pre-signed upload URLs.
-- [ ] Verify uploaded objects before persisting record metadata.
-- [ ] Implement authorized pre-signed download URLs.
-- [ ] Validate file size and permitted content types.
-- [ ] Handle failed uploads, orphaned objects, and soft-deleted records.
-- [ ] Add audit events for sensitive record operations.
-
-## Phase 7 — Frontend foundation and API integration
-
-- [ ] Initialize React + TypeScript + Vite.
-- [ ] Configure styling and reusable UI components.
-- [ ] Set up routing.
-- [ ] Create registration and login screens.
-- [ ] Implement authenticated application layout.
-- [ ] Build family and patient management screens.
-- [ ] Build medical-record listing and detail screens.
-- [ ] Integrate API calls and server-state handling.
-- [ ] Implement upload and download flows.
-- [ ] Add loading, empty, validation, and error states.
-
-## Phase 8 — Subscriptions and product rules
-
-- [ ] Implement the default free family subscription.
-- [ ] Enforce three active patient profiles on the free plan.
-- [ ] Define premium-plan behavior and unlimited patient profiles.
-- [ ] Decide on a payment provider before implementing billing.
-- [ ] Add payment-provider integration only after core workflows are stable.
-- [ ] Test subscription changes and limit enforcement.
-
-## Phase 9 — Security, testing, and hardening
-
-- [ ] Test family and patient authorization at API level.
-- [ ] Test cross-family access attempts.
-- [ ] Test file-upload and download authorization.
-- [ ] Test input validation and error handling.
-- [ ] Review secret handling and logging.
-- [ ] Add database backup and restoration procedures.
-- [ ] Review soft-delete and retention behavior.
-- [ ] Add frontend and end-to-end tests.
-- [ ] Add CI checks with GitHub Actions.
-
-## Phase 10 — Deployment and production readiness
-
-- [ ] Containerize the services where appropriate.
-- [ ] Choose hosting for frontend and backend.
-- [ ] Provision production PostgreSQL.
-- [ ] Configure private S3 storage and IAM permissions.
-- [ ] Configure production secrets and environment variables.
-- [ ] Configure HTTPS, domains, and CORS.
-- [ ] Run database migrations safely.
-- [ ] Verify backups, monitoring, and error reporting.
+- [ ] Select backend hosting based on region, security, cost, and operational needs.
+- [ ] Separate production Supabase project and credentials from development.
+- [ ] Configure production secrets in a secret manager.
+- [ ] Configure HTTPS, monitoring, alerts, and safe error reporting.
+- [ ] Review database migration and rollback procedures.
+- [ ] Verify backup retention and restoration.
 - [ ] Complete production smoke and security checks.
+- [ ] Build/test Android and iOS release artifacts with Expo EAS.
+- [ ] Complete privacy, legal, and operational readiness review.
 
-## Later — Future enhancements
+## Later product releases
 
-- [ ] OCR-based medical-document extraction.
-- [ ] Search across medical records.
-- [ ] Medical-history summaries.
-- [ ] Medication and appointment reminders.
-- [ ] Expanded family-sharing permissions.
-- [ ] Doctor or hospital portals.
-- [ ] Mobile application.
-- [ ] Redis and Celery if background jobs or caching become necessary.
+### V1.x
+Reliability, accessibility, performance, security, export/deletion improvements. Premium subscription only after core workflows and billing requirements are validated.
 
-These are future possibilities, not part of the initial implementation scope.
+### V2
+Family memberships/invitations, fine-grained sharing, doctor access, consent/expiry controls, and desktop-friendly web portal. Create a new threat model and permission matrix first.
 
----
+### V3
+Carefully assessed pharmacy, delivery, and insurance integrations.
 
-## Guiding principles
+### V4
+Broader healthcare ecosystem and optional intelligent document processing.
 
-- Learn the concepts before implementing them.
-- Design before coding, but avoid designing speculative features too early.
-- Keep the backend authoritative for authorization and validation.
-- Use migrations for database changes.
-- Write tests as features are introduced.
-- Make small, understandable Git commits.
-- Do not commit credentials, private medical information, or production data.
-- Update this roadmap when actual progress changes.
+## Working rules
 
-## Project goal
-
-Build a secure, maintainable family medical-record platform while developing a practical understanding of full-stack engineering, databases, APIs, authentication, cloud storage, testing, and deployment.
+1. Understand the concept before implementing the feature.
+2. Build one small vertical slice at a time.
+3. Never change the stack without a documented reason.
+4. Never commit secrets or real medical data.
+5. Never treat frontend checks or UUIDs as authorization.
+6. Every sensitive endpoint needs negative authorization tests.
+7. Review and understand AI-assisted code before committing it.
+8. Keep documentation aligned with actual implementation.
+9. Do not claim production readiness or security certification without evidence and independent review.

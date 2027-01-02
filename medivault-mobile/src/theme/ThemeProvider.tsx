@@ -25,7 +25,7 @@ type AppThemeProviderProps = PropsWithChildren<{
 export function AppThemeProvider({ fontsLoaded, children }: AppThemeProviderProps) {
   const systemScheme = useColorScheme();
   // Held in memory only for this UI foundation stage.
-  const [preference, setPreference] = useState<ThemePreference>('system');
+  const [preference, setPreference] = useState<ThemePreference>('light');
 
   const scheme: ResolvedTheme =
     preference === 'system' ? (systemScheme === 'dark' ? 'dark' : 'light') : preference;
